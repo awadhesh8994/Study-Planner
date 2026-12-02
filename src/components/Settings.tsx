@@ -1,19 +1,22 @@
 import { useState } from 'react';
 import { remindersSupported } from '../lib/notify';
 import { normalize } from '../lib/store';
-import type { AppState } from '../lib/types';
+import type { AppState, Settings as SettingsT, ThemePref } from '../lib/types';
 
 interface Props {
   state: AppState;
-  onRemind: (remind: boolean, leadMin: number) => void;
+  onSettings: (patch: Partial<SettingsT>) => void;
   onRestore: (s: AppState) => void;
   onClose: () => void;
   toast: (msg: string) => void;
 }
 
-export function Settings({ state, onRemind, onRestore, onClose, toast }: Props) {
+const THEMES: [ThemePref, string][] = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match device']];
+
+export function Settings({ state, onSettings, onRestore, onClose, toast }: Props) {
   const [backup, setBackup] = useState('');
   const native = remindersSupported();
+  const s = state.settings;
 
   async function copy() {
     const text = JSON.stringify(state);
@@ -47,17 +50,37 @@ export function Settings({ state, onRemind, onRestore, onClose, toast }: Props) 
         </div>
 
         <section>
+          <h3>Appearance</h3>
+          <div className="seg wide" role="group" aria-label="Theme">
+            {THEMES.map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={s.theme === k} onClick={() => onSettings({ theme: k })}>{label}</button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h3>Daily goal</h3>
+          <div className="field">
+            <label htmlFor="goal">Study time per day</label>
+            <select id="goal" value={s.goalMin} onChange={(e) => onSettings({ goalMin: Number(e.target.value) })}>
+              {[60, 120, 180, 240, 300, 360, 480].map((m) => (
+                <option key={m} value={m}>{m / 60} {m === 60 ? 'hour' : 'hours'}</option>
+              ))}
+            </select>
+          </div>
+        </section>
+
+        <section>
           <h3>Reminders</h3>
           {native ? (
             <>
               <label className="check">
-                <input type="checkbox" checked={state.settings.remind} onChange={(e) => onRemind(e.target.checked, state.settings.leadMin)} />
+                <input type="checkbox" checked={s.remind} onChange={(e) => onSettings({ remind: e.target.checked })} />
                 <span>Notify me before each timed task</span>
               </label>
               <div className="field">
                 <label htmlFor="lead">Notify</label>
-                <select id="lead" value={state.settings.leadMin} disabled={!state.settings.remind}
-                  onChange={(e) => onRemind(state.settings.remind, Number(e.target.value))}>
+                <select id="lead" value={s.leadMin} disabled={!s.remind} onChange={(e) => onSettings({ leadMin: Number(e.target.value) })}>
                   <option value={0}>At start time</option>
                   <option value={5}>5 minutes before</option>
                   <option value={10}>10 minutes before</option>
@@ -68,13 +91,13 @@ export function Settings({ state, onRemind, onRestore, onClose, toast }: Props) 
               <p className="hint">Only tasks with a start time get a reminder. If none arrive, allow notifications and alarms for this app in Android settings.</p>
             </>
           ) : (
-            <p className="hint">Reminders work in the Android app. This web version does not send them.</p>
+            <p className="hint">Reminders and the focus-timer alarm work in the Android app. This web version does not send them.</p>
           )}
         </section>
 
         <section>
           <h3>Backup</h3>
-          <p className="hint">Your plan is stored on this device only. Copy a backup now and then, and paste it back here to restore it on another device.</p>
+          <p className="hint">Your plan, results and resource links are stored on this device only. Copy a backup now and then, and paste it back here to restore it on another device.</p>
           <div className="actions">
             <button type="button" className="ghost" onClick={copy}>Copy backup</button>
           </div>

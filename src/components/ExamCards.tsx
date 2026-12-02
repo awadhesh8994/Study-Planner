@@ -9,6 +9,9 @@ interface Props {
   onExamDate: (exam: ExamKey, date: string) => void;
 }
 
+const R = 34;
+const C = 2 * Math.PI * R;
+
 export function ExamCards({ tasks, examDates, onExamDate }: Props) {
   const t0 = today();
   return (
@@ -24,14 +27,21 @@ export function ExamCards({ tasks, examDates, onExamDate }: Props) {
         return (
           <article key={k} className="examcard" data-exam={k}>
             <header>
-              <div>
-                <h2><span className="dot" />{ex.name}</h2>
+              <div className="ringbox" role="img" aria-label={`${pct}% of ${ex.short} topics studied`}>
+                <svg viewBox="0 0 80 80" aria-hidden="true">
+                  <circle cx="40" cy="40" r={R} className="rtr" />
+                  <circle cx="40" cy="40" r={R} className="rfl" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} transform="rotate(-90 40 40)" />
+                </svg>
+                <span>{pct}%</span>
+              </div>
+              <div className="exinfo">
+                <h2>{ex.name}</h2>
                 <p className="sub">{ex.sub}</p>
               </div>
               {days !== null && (
                 <div className="countdown">
                   <b>{days > 0 ? days : days === 0 ? 'Today' : 'Over'}</b>
-                  <span>{days > 0 ? (days === 1 ? 'day to go' : 'days to go') : days === 0 ? 'exam day' : 'date has passed'}</span>
+                  <span>{days > 0 ? (days === 1 ? 'day to go' : 'days to go') : days === 0 ? 'exam day' : 'date passed'}</span>
                 </div>
               )}
             </header>
@@ -39,9 +49,6 @@ export function ExamCards({ tasks, examDates, onExamDate }: Props) {
               <span>Exam date</span>
               <input type="date" value={cd} onChange={(e) => onExamDate(k, e.target.value)} aria-label={`${ex.name} exam date`} />
             </label>
-            <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${ex.short} syllabus studied`}>
-              <i style={{ width: `${pct}%` }} />
-            </div>
             <div className="stats">
               <span><b>{tt.done} / {tt.total}</b> topics studied</span>
               <span>Today <b>{dn} of {td.length}</b> done</span>

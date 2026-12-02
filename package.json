@@ -1,7 +1,7 @@
 {
   "name": "study-planner",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Offline-first daily study planner for GATE 2027 CS and RRB Station Master. Web PWA and Android app.",
   "scripts": {

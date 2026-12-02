@@ -8,6 +8,7 @@ import type { Task } from './types';
 export const remindersSupported = () => Capacitor.isNativePlatform();
 
 const CHANNEL = 'study-reminders';
+const FOCUS_ID = 1; // reserved for the focus-timer alarm
 const MAX_SCHEDULED = 150;
 
 export async function ensurePermission(): Promise<boolean> {
@@ -23,30 +24,34 @@ export async function ensurePermission(): Promise<boolean> {
   }
 }
 
+async function ensureChannel() {
+  await LocalNotifications.createChannel({
+    id: CHANNEL,
+    name: 'Study reminders',
+    description: 'Reminders for the study sessions you plan',
+    importance: 4,
+    visibility: 1
+  });
+}
+
 function numericId(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return (Math.abs(h) % 2147483000) + 1;
+  return (Math.abs(h) % 2147000000) + 1000;
 }
 
-/** Clears every pending reminder, then schedules the next unfinished timed tasks. */
+/** Clears every pending reminder (except a running focus alarm), then schedules the next unfinished timed tasks. */
 export async function rescheduleReminders(tasks: Task[], enabled: boolean, leadMin: number): Promise<void> {
   if (!remindersSupported()) return;
   try {
     const pending = await LocalNotifications.getPending();
-    if (pending.notifications.length) {
-      await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+    const stale = pending.notifications.filter((n) => n.id !== FOCUS_ID);
+    if (stale.length) {
+      await LocalNotifications.cancel({ notifications: stale.map((n) => ({ id: n.id })) });
     }
     if (!enabled) return;
     if (!(await ensurePermission())) return;
-
-    await LocalNotifications.createChannel({
-      id: CHANNEL,
-      name: 'Study reminders',
-      description: 'Reminders for the study sessions you plan',
-      importance: 4,
-      visibility: 1
-    });
+    await ensureChannel();
 
     const now = Date.now();
     const upcoming = tasks
@@ -70,5 +75,37 @@ export async function rescheduleReminders(tasks: Task[], enabled: boolean, leadM
     });
   } catch {
     /* scheduling is best-effort; the planner keeps working without it */
+  }
+}
+
+/** Rings when the focus timer ends, even if the app is in the background. */
+export async function scheduleFocusEnd(at: number, label: string): Promise<void> {
+  if (!remindersSupported()) return;
+  try {
+    if (!(await ensurePermission())) return;
+    await ensureChannel();
+    await LocalNotifications.cancel({ notifications: [{ id: FOCUS_ID }] });
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: FOCUS_ID,
+          channelId: CHANNEL,
+          title: 'Focus session finished',
+          body: label,
+          schedule: { at: new Date(at), allowWhileIdle: true }
+        }
+      ]
+    });
+  } catch {
+    /* best-effort */
+  }
+}
+
+export async function cancelFocusEnd(): Promise<void> {
+  if (!remindersSupported()) return;
+  try {
+    await LocalNotifications.cancel({ notifications: [{ id: FOCUS_ID }] });
+  } catch {
+    /* best-effort */
   }
 }

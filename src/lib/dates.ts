@@ -59,6 +59,9 @@ export function fmtDur(m: number): string {
   return `${h} h${r ? ` ${r} min` : ''}`;
 }
 
+/** Compact hours for big numbers: 90 -> "1.5 h", 600 -> "10 h". */
+export const fmtH = (m: number) => `${Math.round(m / 6) / 10} h`;
+
 export function dayLabel(s: string): string {
   const t = today();
   if (s === t) return 'Today';

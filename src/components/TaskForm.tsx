@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EXAMS, EXAM_KEYS, TYPES, findSubject } from '../data/syllabus';
 import { addDays, nextHour, today } from '../lib/dates';
-import type { ExamKey, Priority, TaskType } from '../lib/types';
+import type { ExamKey, Priority, Resource, TaskType } from '../lib/types';
 
 export interface Draft {
   id?: string;
@@ -15,6 +15,7 @@ export interface Draft {
   dur: number;
   prio: Priority;
   note: string;
+  resourceId: string;
   repeat: 'once' | 'daily7' | 'weekly4';
 }
 
@@ -30,6 +31,7 @@ export function blankDraft(exam: ExamKey = 'gate'): Draft {
     dur: 90,
     prio: 'med',
     note: '',
+    resourceId: '',
     repeat: 'once'
   };
 }
@@ -37,11 +39,12 @@ export function blankDraft(exam: ExamKey = 'gate'): Draft {
 interface Props {
   initial: Draft;
   editing: boolean;
+  resources: Resource[];
   onSubmit: (d: Draft) => void;
   onCancel: () => void;
 }
 
-export function TaskForm({ initial, editing, onSubmit, onCancel }: Props) {
+export function TaskForm({ initial, editing, resources, onSubmit, onCancel }: Props) {
   const [d, setD] = useState<Draft>(initial);
   const [err, setErr] = useState('');
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((p) => ({ ...p, [k]: v }));
@@ -49,9 +52,10 @@ export function TaskForm({ initial, editing, onSubmit, onCancel }: Props) {
   const exam = EXAMS[d.exam];
   const subject = findSubject(d.exam, d.subject) ?? exam.subjects[0];
   const groups = Array.from(new Set(exam.subjects.map((s) => s.group)));
+  const lectures = resources.filter((r) => r.exam === d.exam && r.subjects.includes(d.subject));
 
   function changeExam(k: ExamKey) {
-    setD((p) => ({ ...p, exam: k, subject: EXAMS[k].subjects[0].name, topic: '', custom: '' }));
+    setD((p) => ({ ...p, exam: k, subject: EXAMS[k].subjects[0].name, topic: '', custom: '', resourceId: '' }));
   }
 
   function submit(e: React.FormEvent) {
@@ -77,7 +81,7 @@ export function TaskForm({ initial, editing, onSubmit, onCancel }: Props) {
 
       <div className="field">
         <label htmlFor="subject">Subject</label>
-        <select id="subject" value={d.subject} onChange={(e) => setD((p) => ({ ...p, subject: e.target.value, topic: '', custom: '' }))}>
+        <select id="subject" value={d.subject} onChange={(e) => setD((p) => ({ ...p, subject: e.target.value, topic: '', custom: '', resourceId: '' }))}>
           {groups.map((g) => (
             <optgroup key={g} label={g}>
               {exam.subjects.filter((s) => s.group === g).map((s) => (
@@ -104,6 +108,16 @@ export function TaskForm({ initial, editing, onSubmit, onCancel }: Props) {
             placeholder="e.g. General Aptitude" onChange={(e) => set('custom', e.target.value)} />
         </div>
       )}
+
+      <div className="field">
+        <label htmlFor="lecture">Lecture or playlist</label>
+        <select id="lecture" value={lectures.some((r) => r.id === d.resourceId) ? d.resourceId : ''} onChange={(e) => set('resourceId', e.target.value)}>
+          <option value="">{lectures.length ? 'None' : 'None saved for this subject'}</option>
+          {lectures.map((r) => (
+            <option key={r.id} value={r.id}>{r.title}{r.provider ? ` · ${r.provider}` : ''}</option>
+          ))}
+        </select>
+      </div>
 
       <div className="field">
         <label htmlFor="type">Activity</label>

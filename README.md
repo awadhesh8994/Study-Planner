@@ -6,15 +6,36 @@ Offline-first daily study planner. Pick an exam, a subject and a topic from drop
 
 ## Features
 
+**Planning**
 - Exam, subject and topic dropdowns from the GATE 2027 CS and RRB Station Master (CEN 08/2026) syllabus PDFs, plus "Other topic" for anything not listed
 - Date, start time, duration, priority, activity type (study, revise, practice, previous-year questions, mock test), notes
 - Repeat a task daily for 7 days or weekly for 4 weeks
-- Tabs: Today, Upcoming, Overdue, Done, Syllabus. Filter by GATE, RRB or both
+- Sections: Plan (Today, Upcoming, Overdue, Done), Insights, Syllabus, Resources. Filter by GATE, RRB or both
 - Syllabus tracker: topics turn green once a Study task for them is finished
-- Exam countdown, daily streak, undo for deleted tasks
+- Exam countdown with progress ring, daily goal, streak, undo for deleted tasks
+
+**Lectures (Resources tab)**
+- The seven YouTube links from your RRB Station Master resource sheet, grouped by subject: Reading Comprehension, Mathematics, Reasoning, Physics / Basic Science
+- Open a lecture in YouTube, set its status (Not started, In progress, Completed, Revise), edit its link, or add your own for any subject and either exam
+- Attach a lecture to a study task. The task then shows a Watch button
+- Playlist links with a very short ID are flagged "Check link", because they may have been cut off in the sheet. Use Edit link to paste the full link
+
+**Focus timer**
+- Start Focus on any task. A countdown ring runs for the planned time, with pause, resume and finish
+- Finishing marks the task done and records the minutes you actually focused
+- On Android the screen stays on and an alarm rings when time is up
+- After a practice, previous-year or mock task you can log questions tried and accuracy
+
+**Insights (charts)**
+- Time studied, tasks finished this week, streak, average accuracy
+- Study time for the last 7 days (GATE and RRB stacked), 16-week consistency heatmap
+- Time by subject, practice accuracy over time, mix of study, revision and practice
+- Every chart has a text readout and a "View as table" option. "Preview with sample data" shows how the charts look before you have your own data
+
+**Other**
+- Dark theme by default, with light and match-device options in Settings (quick toggle in the header)
 - Android reminders before each timed task (native app only)
 - Backup and restore through copy and paste (Settings)
-- Light and dark theme follow the device
 
 ## Run it on your computer
 
@@ -33,6 +54,20 @@ Needs Node 20 or newer.
 4. Copy `app-debug.apk` to the tablet, open it, and allow "Install unknown apps" when Android asks.
 
 The workflow takes about 5 to 8 minutes.
+
+### Updating the app later
+
+Every APK from this repository is signed with the same key (`android/app/debug.keystore`) and gets a higher version number each build. So a newer APK installs over the old one and keeps your tasks.
+
+The very first APK built before this key was added was signed with a different, random key. If Android says "App not installed" or "package conflicts" for the update:
+
+1. In the old app, open Settings and tap **Copy backup**. Paste it into a note or message to yourself.
+2. Uninstall the old app and install the new APK.
+3. In the new app, open Settings, paste the backup into **Restore from backup**, and tap Restore.
+
+This is needed once. Later updates install directly.
+
+The keystore is a debug key meant for your own device. For the Play Store, create your own release key instead.
 
 ### Build the APK on your own machine instead
 
@@ -61,16 +96,18 @@ If a reminder does not arrive:
 
 ## Your data
 
-Tasks are stored in the app on that device. Uninstalling the app deletes them. Use **Settings > Copy backup** now and then, and paste it into **Restore from backup** to move your plan to another device.
+Tasks, results and resource links are stored in the app on that device. Uninstalling the app deletes them. Use **Settings > Copy backup** now and then, and paste it into **Restore from backup** to move your plan to another device.
 
 ## Project layout
 
 ```
 src/data/syllabus.ts      exam, subject and topic lists
+src/data/resources.ts     YouTube resources from your sheet, link checks
 src/lib/store.ts          state, persistence, syllabus coverage
-src/lib/notify.ts         Android reminders
+src/lib/stats.ts          numbers behind the charts
+src/lib/notify.ts         Android reminders and focus alarm
 src/lib/dates.ts          date helpers
-src/components/           form, task rows, exam cards, syllabus, settings
+src/components/           charts, insights, resources, focus timer, form, task rows, syllabus, settings
 android/                  Capacitor Android project (icons already generated)
 .github/workflows/        APK build
 ```
