@@ -4,6 +4,11 @@ name: Build Android APK
 # Normal changes to the planner go out through the "Publish web app" workflow instead.
 on:
   workflow_dispatch:
+    inputs:
+      bundle:
+        description: 'Bundle the app inside the APK (works with no internet; updates need a new APK)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -32,13 +37,20 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
-        run: echo "APP_URL=https://${OWNER,,}.github.io/${REPO,,}/" >> "$GITHUB_ENV"
+        run: |
+          if [ "${{ inputs.bundle }}" != "true" ]; then
+            echo "APP_URL=https://${OWNER,,}.github.io/${REPO,,}/" >> "$GITHUB_ENV"
+          fi
 
       - name: Install dependencies
         run: npm ci
 
       - name: Build web app and sync into Android project
         run: npm run cap:sync
+
+      - name: Put the hosted address into the offline page
+        if: ${{ inputs.bundle != true }}
+        run: sed -i "s|__APP_URL__|$APP_URL|g" android/app/src/main/assets/public/offline.html
 
       - name: Build debug APK
         working-directory: android

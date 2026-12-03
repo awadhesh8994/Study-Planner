@@ -17,7 +17,20 @@
     <main>
       <h1>Cannot load the planner</h1>
       <p>The app needs the internet the first time it opens, and again after an update. Connect to the internet and try again.</p>
+      <pre id="diag" style="text-align:left;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:#97a3a7;margin:0 0 20px">Checking the connection...</pre>
       <button onclick="history.length > 1 ? history.back() : location.reload()">Try again</button>
     </main>
+      <script>
+      (function () {
+        var url = '__APP_URL__', out = document.getElementById('diag');
+        var ua = navigator.userAgent, m = /Chrome\/([\d.]+)/.exec(ua);
+        var lines = ['Address: ' + url, 'WebView: Chrome ' + (m ? m[1] : 'unknown'), 'Device date: ' + new Date().toString(), 'Online: ' + navigator.onLine];
+        out.textContent = lines.join('\n');
+        if (url.indexOf('http') !== 0) return;
+        fetch(url, { cache: 'no-store' })
+          .then(function (r) { out.textContent = lines.concat('Reaching the site: HTTP ' + r.status).join('\n'); })
+          .catch(function (e) { out.textContent = lines.concat('Reaching the site failed: ' + e).join('\n'); });
+      })();
+    </script>
   </body>
 </html>
