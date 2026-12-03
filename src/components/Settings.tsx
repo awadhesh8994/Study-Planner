@@ -50,6 +50,14 @@ export function Settings({ state, onSettings, onRestore, onClose, toast }: Props
         </div>
 
         <section>
+          <h3>Profile</h3>
+          <div className="field">
+            <label htmlFor="pname">Your name</label>
+            <input id="pname" value={s.name} maxLength={24} placeholder="Shown in the Home greeting" onChange={(e) => onSettings({ name: e.target.value })} />
+          </div>
+        </section>
+
+        <section>
           <h3>Appearance</h3>
           <div className="seg wide" role="group" aria-label="Theme">
             {THEMES.map(([k, label]) => (
@@ -109,6 +117,8 @@ export function Settings({ state, onSettings, onRestore, onClose, toast }: Props
             <button type="button" className="primary" disabled={!backup.trim()} onClick={restore}>Restore</button>
           </div>
         </section>
+
+        <p className="hint">Web version {__BUILD_ID__}</p>
       </div>
     </div>
   );

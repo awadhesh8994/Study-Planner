@@ -1,9 +1,16 @@
 name: Build Android APK
 
+# You only need a new APK when the Android part changes (plugins, permissions, icon, app name).
+# Normal changes to the planner go out through the "Publish web app" workflow instead.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
 
 jobs:
   apk:
@@ -20,6 +27,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Work out the address of the hosted app
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: echo "APP_URL=https://${OWNER,,}.github.io/${REPO,,}/" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: npm ci

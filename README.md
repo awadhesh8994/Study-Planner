@@ -48,12 +48,27 @@ Needs Node 20 or newer.
 
 ## Get the Android APK (no Android Studio needed)
 
-1. Create a new GitHub repository and push this folder to the `main` branch.
-2. Open the repository's **Actions** tab. The **Build Android APK** workflow runs on every push. You can also run it by hand with **Run workflow**.
-3. When it finishes, open the run and download the **study-planner-apk** artifact. Unzip it to get `app-debug.apk`.
-4. Copy `app-debug.apk` to the tablet, open it, and allow "Install unknown apps" when Android asks.
+### One-time setup (the app then updates itself)
 
-The workflow takes about 5 to 8 minutes.
+The Android app loads your planner from GitHub Pages, so every push to `main` updates the installed app with no reinstall.
+
+1. Push this folder to a GitHub repository, branch `main`.
+2. In the repository open **Settings > Pages**, and under **Build and deployment** set **Source** to **GitHub Actions**. Free GitHub accounts need a public repository for Pages. The repository holds only code. Your tasks never leave your device.
+3. Open the **Actions** tab. Wait for **Publish web app** to finish (about 1 minute). Your site is then live at `https://YOUR-USERNAME.github.io/REPOSITORY-NAME/`.
+4. Run **Build Android APK**: Actions > Build Android APK > **Run workflow**. It takes about 5 to 8 minutes.
+5. Download the **study-planner-apk** artifact, unzip it to get `app-debug.apk`, copy it to the tablet, open it, and allow "Install unknown apps" when Android asks.
+
+### Every update after that
+
+Push your changes to `main`. **Publish web app** runs by itself. Close the app and open it again. It fetches the new version and reloads. Settings > "Web version" at the bottom shows the build date and commit so you can confirm.
+
+You only need a new APK when the Android part changes: a new plugin, a new permission, the app icon or name. Pushing changes to `android/`, `capacitor.config.ts` or `package.json` triggers the APK build for you. Install that APK over the old one.
+
+### Good to know
+
+- The app needs the internet the first time it opens. After that it works offline from a saved copy, and checks for updates whenever you are online.
+- If you build locally without `APP_URL` set, the APK contains its own copy of the app and does not auto-update.
+- Your data is stored per website address. When you move to the auto-updating app, use Settings > Copy backup in the old app and Restore from backup in the new one, once.
 
 ### Updating the app later
 
@@ -119,3 +134,20 @@ The workflow produces a debug APK, which is fine for your own tablet. A Play Sto
 ## Changing the app icon
 
 Replace the files in `assets/` and run `npm run android:icons`.
+
+## Modules
+
+Sidebar on tablets and desktops, bottom tab bar on phones (More opens everything). Pages use `#/name` links, so the Android back button works.
+
+- **Home**: greeting, daily goal ring, review queue (cards due, mistakes to revisit, overdue), up next, exam pace
+- **Auto planner**: choose an exam and a daily time slot; it schedules topic by topic with short and long breaks, skips studied and already-planned topics, avoids clashes
+- **Plan / Timetable / Syllabus**: tasks, an hour-by-hour day view with a now line, topic picker
+- **Mock tests**: log scores and sections, trend chart, weakest-section bars, send mistakes to the error log
+- **Flashcards**: spaced repetition (Again, Hard, Good, Easy), bulk add with `question :: answer`
+- **Error log**: why you lost marks, revisit dates, solved or still tricky
+- **Notes**: markdown-lite with tickable checklists, pins, templates
+- **Tools**: quick focus timer, score calculator with negative marking, pace planner, revision planner (day 1, 7, 21), time per question
+- **Resources, Insights, Achievements**: lectures, charts, 19 badges
+- **Search**: Ctrl or Cmd + K, finds tasks, notes, cards, mistakes, mocks and syllabus topics
+
+Backups from Settings include all of it. Older backups still restore.

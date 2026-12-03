@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from 'react';
 import { EXAMS } from '../data/syllabus';
 import { seedResources } from '../data/resources';
-import type { AppState, ExamKey, Resource, ResStatus, Settings, ThemePref, Task } from './types';
+import type { AppState, Card, ErrorEntry, ExamKey, Mock, Note, Resource, ResStatus, Settings, ThemePref, Task } from './types';
 
 const KEY = 'gate-rrb-study-planner-v1';
 
@@ -18,15 +18,22 @@ export function normalize(raw: unknown): AppState {
         (r): r is Resource => !!r && typeof r.id === 'string' && typeof r.url === 'string' && r.exam in EXAMS && Array.isArray(r.subjects)
       )
     : seedResources();
+  const list = <T extends { id: string }>(v: unknown): T[] =>
+    Array.isArray(v) ? (v.filter((x) => !!x && typeof (x as T).id === 'string') as T[]) : [];
   return {
     tasks,
     resources,
+    notes: list<Note>(d.notes),
+    cards: list<Card>(d.cards).filter((c) => c.exam in EXAMS && typeof c.due === 'string'),
+    mocks: list<Mock>(d.mocks).filter((m) => m.exam in EXAMS && typeof m.score === 'number').map((m) => ({ ...m, sections: Array.isArray(m.sections) ? m.sections : [] })),
+    errors: list<ErrorEntry>(d.errors).filter((e) => e.exam in EXAMS),
     examDates: { gate: d.examDates?.gate ?? '', rrb: d.examDates?.rrb ?? '' },
     settings: {
       remind: s.remind ?? true,
       leadMin: typeof s.leadMin === 'number' ? s.leadMin : 10,
       theme: THEMES.includes(s.theme as ThemePref) ? (s.theme as ThemePref) : 'dark',
-      goalMin: typeof s.goalMin === 'number' && s.goalMin > 0 ? s.goalMin : 180
+      goalMin: typeof s.goalMin === 'number' && s.goalMin > 0 ? s.goalMin : 180,
+      name: typeof s.name === 'string' ? s.name : ''
     }
   };
 }
@@ -57,7 +64,16 @@ export type Action =
   | { type: 'resStatus'; id: string; status: ResStatus }
   | { type: 'resRemove'; id: string }
   | { type: 'resRestore'; res: Resource; index: number }
+  | { type: 'put'; coll: Coll; item: CollItem }
+  | { type: 'putMany'; coll: Coll; items: CollItem[] }
+  | { type: 'del'; coll: Coll; id: string }
+  | { type: 'undel'; coll: Coll; item: CollItem; index: number }
   | { type: 'replace'; state: AppState };
+
+export type Coll = 'notes' | 'cards' | 'mocks' | 'errors';
+export type CollItem = Note | Card | Mock | ErrorEntry;
+const listOf = (s: AppState, c: Coll) => s[c] as CollItem[];
+const withList = (s: AppState, c: Coll, next: CollItem[]): AppState => ({ ...s, [c]: next } as AppState);
 
 const mapTask = (s: AppState, id: string, f: (t: Task) => Task): AppState => ({
   ...s,
@@ -101,6 +117,22 @@ function reducer(s: AppState, a: Action): AppState {
       const resources = [...s.resources];
       resources.splice(Math.min(a.index, resources.length), 0, a.res);
       return { ...s, resources };
+    }
+    case 'put':
+    case 'putMany': {
+      const incoming = a.type === 'put' ? [a.item] : a.items;
+      let list = listOf(s, a.coll);
+      for (const it of incoming) {
+        list = list.some((x) => x.id === it.id) ? list.map((x) => (x.id === it.id ? it : x)) : [...list, it];
+      }
+      return withList(s, a.coll, list);
+    }
+    case 'del':
+      return withList(s, a.coll, listOf(s, a.coll).filter((x) => x.id !== a.id));
+    case 'undel': {
+      const list = [...listOf(s, a.coll)];
+      list.splice(Math.min(a.index, list.length), 0, a.item);
+      return withList(s, a.coll, list);
     }
     case 'replace':
       return a.state;

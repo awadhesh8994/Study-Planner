@@ -22,6 +22,7 @@ export interface Task {
   spent?: number; // minutes actually focused, from the focus timer
   questions?: number; // practice tasks: questions attempted
   accuracy?: number; // practice tasks: percent correct
+  free?: boolean; // started from Tools > Quick focus, not planned ahead
 }
 
 export interface Resource {
@@ -41,6 +42,7 @@ export interface Settings {
   leadMin: number;
   theme: ThemePref;
   goalMin: number;
+  name: string;
 }
 
 export interface AppState {
@@ -48,6 +50,10 @@ export interface AppState {
   examDates: Record<ExamKey, string>;
   settings: Settings;
   resources: Resource[];
+  notes: Note[];
+  cards: Card[];
+  mocks: Mock[];
+  errors: ErrorEntry[];
 }
 
 export interface FocusState {
@@ -69,4 +75,67 @@ export interface ExamDef {
   short: string;
   sub: string;
   subjects: Subject[];
+}
+
+export type Reason = 'concept' | 'silly' | 'time' | 'guess' | 'forgot';
+
+export interface Note {
+  id: string;
+  exam: ExamKey | 'both';
+  subject: string; // '' = general
+  title: string;
+  body: string;
+  pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Card {
+  id: string;
+  exam: ExamKey;
+  subject: string;
+  front: string;
+  back: string;
+  createdAt: number;
+  due: string; // YYYY-MM-DD
+  interval: number; // days
+  ease: number;
+  reps: number;
+  lapses: number;
+}
+
+export interface MockSection {
+  name: string;
+  score: number;
+  max: number;
+}
+
+export interface Mock {
+  id: string;
+  exam: ExamKey;
+  name: string;
+  date: string;
+  score: number;
+  max: number;
+  attempted?: number;
+  correct?: number;
+  wrong?: number;
+  minutes?: number;
+  rank?: string;
+  sections: MockSection[];
+  note: string;
+}
+
+export interface ErrorEntry {
+  id: string;
+  exam: ExamKey;
+  subject: string;
+  topic: string;
+  question: string;
+  reason: Reason;
+  fix: string;
+  source: string;
+  createdAt: number;
+  revisit: string; // YYYY-MM-DD
+  resolved: boolean;
 }

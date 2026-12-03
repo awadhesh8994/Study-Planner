@@ -17,7 +17,9 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>
 );
 
-/* Offline install for the web version. The Android app already ships its files inside the APK. */
-if (!Capacitor.isNativePlatform()) {
+/* Offline copy and automatic updates. The one place it is skipped is an Android app running the files bundled inside
+   the APK (those only change when a new APK is installed). The auto-updating APK loads the hosted site, so it needs this. */
+const bundledInApk = Capacitor.isNativePlatform() && location.hostname === 'localhost';
+if (!bundledInApk) {
   import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true }));
 }

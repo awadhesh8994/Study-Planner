@@ -2,8 +2,17 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+declare const process: { env: Record<string, string | undefined> };
+
+const buildId = [
+  `v${process.env.npm_package_version ?? '1'}`,
+  new Date().toISOString().slice(0, 10),
+  (process.env.GITHUB_SHA ?? 'local').slice(0, 7)
+].join(' · ');
+
 export default defineConfig({
   base: './',
+  define: { __BUILD_ID__: JSON.stringify(buildId) },
   plugins: [
     react(),
     VitePWA({

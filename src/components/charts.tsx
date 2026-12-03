@@ -303,3 +303,28 @@ export function AccuracyChart({ points }: { points: AccPoint[] }) {
     </div>
   );
 }
+
+/* ---------- plain horizontal bars (value shown as text beside the label) ---------- */
+
+export interface BarRow {
+  label: string;
+  value: number; // bar length, 0..max
+  text: string;
+  cls?: 's1' | 's2' | 's3' | 's4' | 's5' | 's6' | 's7';
+  tag?: string;
+}
+
+export function Bars({ rows, max }: { rows: BarRow[]; max?: number }) {
+  const top = max ?? Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <ul className="rank">
+      {rows.map((r) => (
+        <li key={r.label}>
+          <span className="rname">{r.label}{r.tag && <em className="xtag">{r.tag}</em>}</span>
+          <span className="rval">{r.text}</span>
+          <span className="rtrack"><i className={`rbar ${r.cls ?? 's1'}`} style={{ width: `${Math.max(1, (r.value / top) * 100)}%` }} /></span>
+        </li>
+      ))}
+    </ul>
+  );
+}

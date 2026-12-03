@@ -224,3 +224,28 @@ export function demoTasks(): Task[] {
   }
   return out;
 }
+
+/* ---------- pace towards an exam date ---------- */
+
+export interface Pace {
+  remaining: number;
+  daysLeft: number | null;
+  perWeekNeeded: number | null;
+  perWeekNow: number; // topics first covered in the last 14 days, per week
+}
+
+export function pace(tasks: Task[], exam: ExamKey, examDate: string, totals: { total: number; done: number }): Pace {
+  const t0 = today();
+  const remaining = Math.max(0, totals.total - totals.done);
+  const daysLeft = examDate ? Math.round((parse(examDate).getTime() - parse(t0).getTime()) / 86400000) : null;
+  const from = addDays(t0, -13);
+  const recent = new Set(
+    tasks.filter((t) => t.exam === exam && t.done && t.type === 'study' && t.topic && studiedDay(t) >= from).map((t) => `${t.subject}|${t.topic}`)
+  );
+  return {
+    remaining,
+    daysLeft,
+    perWeekNeeded: daysLeft !== null && daysLeft > 0 ? Math.ceil((remaining / daysLeft) * 7 * 10) / 10 : null,
+    perWeekNow: Math.round((recent.size / 2) * 10) / 10
+  };
+}

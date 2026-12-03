@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Study Planner</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box;
+        background: #0c0f10; color: #e9eeec; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+      main { max-width: 360px; }
+      h1 { font-size: 22px; margin: 0 0 8px; }
+      p { color: #97a3a7; margin: 0 0 20px; }
+      button { padding: 12px 20px; border: 0; border-radius: 10px; background: #e9eeec; color: #0c0f10; font: inherit; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Cannot load the planner</h1>
+      <p>The app needs the internet the first time it opens, and again after an update. Connect to the internet and try again.</p>
+      <button onclick="history.length > 1 ? history.back() : location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

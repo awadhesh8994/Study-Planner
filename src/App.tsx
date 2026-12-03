@@ -1,26 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExamCards } from './components/ExamCards';
+import { AutoPlan } from './components/AutoPlan';
+import { Achievements } from './components/Achievements';
+import { Cards } from './components/Cards';
+import { Errors } from './components/Errors';
 import { Focus } from './components/Focus';
+import { Home } from './components/Home';
+import { Icon, type IconName } from './components/icons';
 import { Insights } from './components/Insights';
 import { LogResult } from './components/LogResult';
+import { Mocks } from './components/Mocks';
+import { Notes } from './components/Notes';
+import { Palette, ROUTES } from './components/Palette';
+import { Plan, type Tab } from './components/Plan';
 import { Resources } from './components/Resources';
 import { Settings } from './components/Settings';
 import { SyllabusView } from './components/SyllabusView';
-import { TaskRow } from './components/TaskRow';
 import { blankDraft, TaskForm, type Draft } from './components/TaskForm';
+import { Timetable } from './components/Timetable';
+import { Tools } from './components/Tools';
+import { Sheet } from './components/ui';
 import { EXAMS } from './data/syllabus';
-import { addDays, dayFull, dayLabel, fmtDur, isOverdue, startMs, today, uid } from './lib/dates';
+import { Ctx, type AppCtx, type Route, type ToastAction } from './lib/ctx';
+import { addDays, dayFull, dayLabel, isOverdue, startMs, today, uid } from './lib/dates';
 import { cancelFocusEnd, rescheduleReminders, scheduleFocusEnd } from './lib/notify';
-import { minutesToday, streaks } from './lib/stats';
-import { useStore } from './lib/store';
+import { isDue } from './lib/srs';
+import { streaks } from './lib/stats';
+import { useStore, type Coll, type CollItem } from './lib/store';
 import { applyTheme, isDark } from './lib/theme';
 import type { ExamKey, FocusState, ResStatus, Resource, Task } from './lib/types';
-
-type View = 'plan' | 'insights' | 'syllabus' | 'resources';
-type Tab = 'today' | 'upcoming' | 'overdue' | 'done';
-
-const VIEWS: [View, string][] = [['plan', 'Plan'], ['insights', 'Insights'], ['syllabus', 'Syllabus'], ['resources', 'Resources']];
-const TABS: [Tab, string][] = [['today', 'Today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['done', 'Done']];
+import './modules.css';
 
 const FOCUS_KEY = 'gate-rrb-study-planner-focus-v1';
 function loadFocus(): FocusState | null {
@@ -35,44 +43,48 @@ function loadFocus(): FocusState | null {
   return null;
 }
 
-const byWhen = (a: Task, b: Task) =>
-  a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99') || a.subject.localeCompare(b.subject);
-
-function groupByDate(list: Task[], desc = false) {
-  const map = new Map<string, Task[]>();
-  for (const t of list) map.set(t.date, [...(map.get(t.date) ?? []), t]);
-  const dates = [...map.keys()].sort();
-  if (desc) dates.reverse();
-  return dates.map((date) => ({ date, tasks: map.get(date)! }));
+const ROUTE_NAMES = ROUTES.map((r) => r.r);
+function readHash(): { route: Route; arg?: string } {
+  const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  return { route: (ROUTE_NAMES as string[]).includes(name) ? (name as Route) : 'home', arg: arg || undefined };
 }
 
-const Sun = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-  </svg>
-);
-const Moon = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
-  </svg>
-);
+const GROUPS: { label: string; items: Route[] }[] = [
+  { label: 'Study', items: ['home', 'plan', 'autoplan', 'timetable', 'syllabus'] },
+  { label: 'Practice', items: ['mocks', 'cards', 'errors', 'tools'] },
+  { label: 'Library', items: ['notes', 'resources'] },
+  { label: 'Progress', items: ['insights', 'achievements'] }
+];
+const META = Object.fromEntries(ROUTES.map((r) => [r.r, r])) as Record<Route, { r: Route; label: string; icon: IconName }>;
 
 export default function App() {
   const [state, dispatch] = useStore();
-  const [view, setView] = useState<View>('plan');
+  const [loc, setLoc] = useState(readHash);
   const [tab, setTab] = useState<Tab>('today');
   const [filter, setFilter] = useState<ExamKey | 'all'>('all');
-  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<{ draft: Draft; key: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [draft, setDraft] = useState<Draft>(() => blankDraft());
-  const [formKey, setFormKey] = useState(0);
-  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [toast, setToastState] = useState<{ msg: string; action?: ToastAction } | null>(null);
   const [focus, setFocus] = useState<FocusState | null>(loadFocus);
   const [logFor, setLogFor] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const toastTimer = useRef<number>(undefined);
+  const formKey = useRef(0);
 
   const theme = state.settings.theme;
+  const route = loc.route;
+
+  /* routing: the hash keeps the Android back button useful */
+  useEffect(() => {
+    const on = () => setLoc(readHash());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route]);
 
   /* theme */
   useEffect(() => {
@@ -84,10 +96,22 @@ export default function App() {
     return () => mq.removeEventListener('change', on);
   }, [theme]);
 
-  /* re-evaluate "now" and "overdue" every minute */
+  /* "now" and "overdue" move on every minute */
   useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), 60000);
     return () => window.clearInterval(id);
+  }, []);
+
+  /* Ctrl/Cmd+K opens search */
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
   }, []);
 
   /* keep Android reminders in step with the plan */
@@ -113,44 +137,33 @@ export default function App() {
     }
   }, [focus, focusTask]);
 
-  const showToast = useCallback((msg: string, undo?: () => void) => {
-    setToast({ msg, undo });
+  const toastFn = useCallback((msg: string, action?: ToastAction) => {
+    setToastState({ msg, action });
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), undo ? 6000 : 2800);
+    toastTimer.current = window.setTimeout(() => setToastState(null), action ? 6500 : 2800);
+  }, []);
+
+  const go = useCallback((r: Route, arg?: string) => {
+    const next = `#/${r}${arg ? `/${arg}` : ''}`;
+    if (location.hash !== next) location.hash = next;
+    setMoreOpen(false);
   }, []);
 
   const t0 = today();
   const now = Date.now();
-  const tasks = useMemo(() => state.tasks.filter((t) => filter === 'all' || t.exam === filter), [state.tasks, filter]);
-  const streak = useMemo(() => streaks(state.tasks).current, [state.tasks]);
-  const docked = view === 'plan' || view === 'syllabus';
-
-  const counts: Record<Tab, number> = {
-    today: tasks.filter((t) => t.date === t0 && !t.done).length,
-    upcoming: tasks.filter((t) => t.date > t0 && !t.done).length,
-    overdue: tasks.filter((t) => isOverdue(t, now)).length,
-    done: tasks.filter((t) => t.done).length
-  };
 
   /* ---------- tasks ---------- */
-  function openForm(next?: Draft) {
-    setDraft(next ?? blankDraft(draft.exam));
-    setFormKey((k) => k + 1);
-    setFormOpen(true);
+  function openForm(draft?: Partial<Draft>) {
+    formKey.current += 1;
+    const base = blankDraft(draft?.exam ?? (filter === 'rrb' ? 'rrb' : 'gate'));
+    setForm({ draft: { ...base, ...draft }, key: formKey.current });
   }
   function closeForm() {
-    setFormOpen(false);
-    setDraft(blankDraft(draft.exam));
-    setFormKey((k) => k + 1);
-  }
-  function pick(exam: ExamKey, subject: string, topic: string) {
-    openForm({ ...blankDraft(exam), subject, topic });
-    showToast('Selected. Pick a date and time, then add it.');
+    setForm(null);
   }
   function edit(id: string) {
     const t = state.tasks.find((x) => x.id === id);
     if (!t) return;
-    setView('plan');
     openForm({
       id: t.id, exam: t.exam, subject: t.subject, topic: t.topic, custom: '', type: t.type, date: t.date,
       time: t.time, dur: t.dur, prio: t.prio, note: t.note, resourceId: t.resourceId ?? '', repeat: 'once'
@@ -166,50 +179,72 @@ export default function App() {
       const old = state.tasks.find((t) => t.id === d.id);
       if (old) dispatch({ type: 'update', task: { ...old, ...base, date: d.date } });
       closeForm();
-      showToast('Changes saved.');
+      toastFn('Changes saved.');
       return;
     }
     const offsets = d.repeat === 'daily7' ? [0, 1, 2, 3, 4, 5, 6] : d.repeat === 'weekly4' ? [0, 7, 14, 21] : [0];
     const created: Task[] = offsets.map((o) => ({ id: uid(), ...base, date: addDays(d.date, o), done: false, doneAt: null }));
     dispatch({ type: 'add', tasks: created });
-    if (view === 'plan') setTab(d.date < t0 ? 'overdue' : d.date === t0 ? 'today' : 'upcoming');
-    setDraft((p) => ({ ...p, exam: d.exam, subject: d.subject, date: d.date, time: d.time, dur: d.dur, prio: d.prio, type: d.type }));
-    if (window.matchMedia('(max-width: 899px)').matches) setFormOpen(false);
-    showToast(created.length > 1 ? `${created.length} tasks added.` : `Added for ${dayLabel(d.date).toLowerCase()}, ${dayFull(d.date)}.`);
+    setTab(d.date < t0 ? 'overdue' : d.date === t0 ? 'today' : 'upcoming');
+    closeForm();
+    toastFn(created.length > 1 ? `${created.length} tasks added.` : `Added for ${dayLabel(d.date).toLowerCase()}, ${dayFull(d.date)}.`);
   }
-  function remove(id: string) {
+  function removeTask(id: string) {
     const index = state.tasks.findIndex((t) => t.id === id);
     const task = state.tasks[index];
     if (!task) return;
     dispatch({ type: 'remove', id });
-    if (draft.id === id) closeForm();
-    showToast('Task deleted.', () => dispatch({ type: 'restore', task, index }));
+    toastFn('Task deleted.', { label: 'Undo', run: () => dispatch({ type: 'restore', task, index }) });
   }
   function moveToday(id: string) {
     const t = state.tasks.find((x) => x.id === id);
     if (!t) return;
     const time = t.time && startMs({ ...t, date: t0 }) < Date.now() ? '' : t.time;
     dispatch({ type: 'move', id, date: t0, time });
-    showToast('Moved to today.');
+    toastFn('Moved to today.');
+  }
+  function planRevisions(exam: ExamKey, subject: string, topic: string, from: string) {
+    const created: Task[] = [1, 7, 21].map((d) => ({
+      id: uid(), exam, subject, topic, type: 'revise', date: addDays(from, d), time: '', dur: 30, prio: 'med', note: 'Spaced revision', done: false, doneAt: null
+    }));
+    dispatch({ type: 'add', tasks: created });
+    toastFn('Added revision tasks for day 1, 7 and 21.');
   }
   function complete(id: string, spent?: number) {
     const t = state.tasks.find((x) => x.id === id);
     dispatch({ type: 'complete', id, spent });
-    if (t && (t.type === 'practice' || t.type === 'pyq' || t.type === 'mock')) setLogFor(id);
+    if (!t) return;
+    if (t.type === 'practice' || t.type === 'pyq' || t.type === 'mock') setLogFor(id);
+    else if (t.type === 'study' && t.topic && !t.free) {
+      toastFn('Nice work. Lock it in with spaced revision?', { label: 'Plan revisions', run: () => planRevisions(t.exam, t.subject, t.topic, t0) });
+    }
   }
-  function toggle(t: Task) {
+  function toggleTask(t: Task) {
     if (t.done) dispatch({ type: 'reopen', id: t.id });
     else complete(t.id);
   }
+  function drop(coll: Coll, id: string, label: string) {
+    const list = state[coll] as CollItem[];
+    const index = list.findIndex((x) => x.id === id);
+    const item = list[index];
+    if (!item) return;
+    dispatch({ type: 'del', coll, id });
+    toastFn(`${label} deleted.`, { label: 'Undo', run: () => dispatch({ type: 'undel', coll, item, index }) });
+  }
 
   /* ---------- focus timer ---------- */
-  function startFocus(id: string) {
-    const t = state.tasks.find((x) => x.id === id);
+  function startFocus(id: string, given?: Task) {
+    const t = given ?? state.tasks.find((x) => x.id === id);
     if (!t) return;
     const totalSec = (t.dur || 25) * 60;
     const endAt = Date.now() + totalSec * 1000;
     setFocus({ taskId: id, totalSec, endAt, remainingMs: null });
     void scheduleFocusEnd(endAt, t.topic || t.subject);
+  }
+  function quickFocus(exam: ExamKey, subject: string, topic: string, minutes: number) {
+    const task: Task = { id: uid(), exam, subject, topic, type: 'study', date: t0, time: '', dur: minutes, prio: 'med', note: 'Quick focus', done: false, doneAt: null, free: true };
+    dispatch({ type: 'add', tasks: [task] });
+    startFocus(task.id, task);
   }
   function pauseFocus() {
     if (!focus || focus.endAt === null) return;
@@ -230,163 +265,161 @@ export default function App() {
     complete(id, spentMin);
   }
   function cancelFocus() {
+    if (focusTask?.free && !focusTask.done) dispatch({ type: 'remove', id: focusTask.id });
     setFocus(null);
     void cancelFocusEnd();
   }
 
   /* ---------- resources ---------- */
   function planResource(r: Resource) {
-    setView('plan');
-    openForm({ ...blankDraft(r.exam), subject: r.subjects[0] ?? EXAMS[r.exam].subjects[0].name, resourceId: r.id });
-    showToast('Pick a date and time, then add it.');
+    openForm({ exam: r.exam, subject: r.subjects[0] ?? EXAMS[r.exam].subjects[0].name, resourceId: r.id });
+    toastFn('Pick a date and time, then add it.');
   }
   function saveResource(r: Resource, isNew: boolean) {
     dispatch({ type: isNew ? 'resAdd' : 'resUpdate', res: r });
-    showToast(isNew ? 'Resource added.' : 'Resource updated.');
+    toastFn(isNew ? 'Resource added.' : 'Resource updated.');
   }
   function removeResource(id: string) {
     const index = state.resources.findIndex((r) => r.id === id);
     const res = state.resources[index];
     if (!res) return;
     dispatch({ type: 'resRemove', id });
-    showToast('Resource deleted.', () => dispatch({ type: 'resRestore', res, index }));
+    toastFn('Resource deleted.', { label: 'Undo', run: () => dispatch({ type: 'resRestore', res, index }) });
   }
 
-  /* ---------- plan view ---------- */
-  const resOf = (t: Task) => (t.resourceId ? state.resources.find((r) => r.id === t.resourceId) : undefined);
-  const row = (t: Task, opts: { showDate?: boolean; reschedule?: boolean } = {}) => (
-    <TaskRow
-      key={t.id} task={t} resource={resOf(t)} {...opts}
-      onToggle={toggle} onEdit={edit} onDelete={remove} onFocus={startFocus} onMoveToday={moveToday}
-    />
-  );
-  const dayBlocks = (list: Task[], opts: { reschedule?: boolean } = {}, desc = false) =>
-    groupByDate(list, desc).map((g) => (
-      <section className="daygroup" key={g.date}>
-        <div className="dayhead"><h3>{dayLabel(g.date)}</h3><span>{dayFull(g.date)}</span></div>
-        <ul className="tasks">{g.tasks.map((t) => row(t, opts))}</ul>
-      </section>
-    ));
-  const empty = (msg: string, action?: string) => (
-    <div className="empty"><p>{msg}</p>{action && <button type="button" onClick={() => openForm()}>{action}</button>}</div>
-  );
+  const ctx: AppCtx = {
+    state, dispatch, filter, toast: toastFn, go, newTask: openForm, editTask: edit, toggleTask, removeTask, moveToday,
+    startFocus: (id) => startFocus(id), quickFocus, planRevisions, drop, openSettings: () => { setSettingsOpen(true); setMoreOpen(false); }
+  };
 
-  function renderPlan() {
-    if (tab === 'today') {
-      const list = tasks.filter((t) => t.date === t0).sort(byWhen);
-      const od = tasks.filter((t) => isOverdue(t, now) && t.date < t0).length;
-      const planned = list.reduce((s, t) => s + t.dur, 0);
-      const goal = state.settings.goalMin;
-      const studied = minutesToday(state.tasks);
-      return (
-        <>
-          {od > 0 && (
-            <div className="notice">
-              <span>{od} {od === 1 ? 'task from an earlier day is' : 'tasks from earlier days are'} still open.</span>
-              <button type="button" onClick={() => setTab('overdue')}>Review overdue</button>
-            </div>
-          )}
-          <div className="goalrow">
-            <div className="meter thin" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(studied, goal)} aria-label="Today's study goal">
-              <i style={{ width: `${Math.min(100, (studied / goal) * 100)}%` }} />
-            </div>
-            <span>{fmtDur(studied) || '0 min'} of {fmtDur(goal)} goal</span>
-          </div>
-          {!list.length ? empty('Nothing planned for today. Add a task, or pick a topic from the Syllabus tab.', 'Add a task') : (
-            <>
-              <p className="summary">{list.filter((t) => t.done).length} of {list.length} finished{planned ? ` · ${fmtDur(planned)} planned` : ''}</p>
-              <ul className="tasks">{list.map((t) => row(t))}</ul>
-            </>
-          )}
-        </>
-      );
-    }
-    if (tab === 'upcoming') {
-      const list = tasks.filter((t) => t.date > t0 && !t.done).sort(byWhen);
-      return list.length ? <>{dayBlocks(list)}</> : empty('No upcoming tasks yet. Plan your next study sessions ahead of time.', 'Plan a session');
-    }
-    if (tab === 'overdue') {
-      const list = tasks.filter((t) => isOverdue(t, now)).sort(byWhen);
-      return list.length ? <>{dayBlocks(list, { reschedule: true })}</> : empty('Nothing overdue. You are on schedule.');
-    }
-    const list = tasks.filter((t) => t.done).sort(byWhen);
-    return list.length ? <>{dayBlocks(list, {}, true)}</> : empty('Finished tasks will show up here.');
-  }
-
+  /* ---------- navigation badges ---------- */
+  const scoped = (e: ExamKey) => filter === 'all' || e === filter;
+  const badge: Partial<Record<Route, number>> = {
+    plan: state.tasks.filter((t) => scoped(t.exam) && ((t.date === t0 && !t.done) || isOverdue(t, now))).length,
+    cards: state.cards.filter((c) => scoped(c.exam) && isDue(c, t0)).length,
+    errors: state.errors.filter((e) => scoped(e.exam) && !e.resolved && e.revisit <= t0).length
+  };
+  const streak = useMemo(() => streaks(state.tasks).current, [state.tasks]);
+  const dark = isDark(theme);
   const logTask = logFor ? state.tasks.find((t) => t.id === logFor) : undefined;
 
+  const navBtn = (r: Route) => (
+    <button key={r} type="button" className="navitem" aria-current={route === r ? 'page' : undefined} onClick={() => go(r)}>
+      <Icon n={META[r].icon} size={20} />
+      <span>{META[r].label}</span>
+      {!!badge[r] && <em className={r === 'plan' ? '' : 'hot'}>{badge[r]}</em>}
+    </button>
+  );
+  const tabBtn = (r: Route) => (
+    <button key={r} type="button" className="tabitem" aria-current={route === r ? 'page' : undefined} onClick={() => go(r)}>
+      <span className="ti"><Icon n={META[r].icon} size={22} />{!!badge[r] && <em>{badge[r]}</em>}</span>
+      <span>{META[r].label}</span>
+    </button>
+  );
+  const moreActive = !['home', 'plan', 'cards', 'insights'].includes(route);
+
+  function page() {
+    switch (route) {
+      case 'home': return <Home />;
+      case 'plan': return <Plan tab={tab} setTab={setTab} />;
+      case 'autoplan': return <AutoPlan />;
+      case 'timetable': return <Timetable />;
+      case 'syllabus': return <SyllabusView tasks={state.tasks} filter={filter} onPick={(exam, subject, topic) => { openForm({ exam, subject, topic }); toastFn('Selected. Pick a date and time, then add it.'); }} />;
+      case 'resources':
+        return (
+          <Resources
+            resources={state.resources} filter={filter}
+            onStatus={(id: string, status: ResStatus) => dispatch({ type: 'resStatus', id, status })}
+            onPlan={planResource} onSave={saveResource} onRemove={removeResource}
+          />
+        );
+      case 'cards': return <Cards />;
+      case 'errors': return <Errors />;
+      case 'mocks': return <Mocks />;
+      case 'notes': return <Notes arg={loc.arg} />;
+      case 'tools': return <Tools />;
+      case 'insights': return <Insights tasks={state.tasks} filter={filter} goalMin={state.settings.goalMin} />;
+      case 'achievements': return <Achievements />;
+    }
+  }
+
   return (
-    <div className={`app${docked ? ' docked' : ''}`}>
-      <header className="top">
-        <div>
-          <p className="eyebrow">Daily study plan</p>
-          <h1>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
-        </div>
-        <div className="topright">
-          <div className="streak" title="Consecutive days with at least one finished task"><b>{streak}</b> day streak</div>
-          <button type="button" className="ghost small icon" aria-label={isDark(theme) ? 'Switch to light theme' : 'Switch to dark theme'}
-            onClick={() => dispatch({ type: 'settings', patch: { theme: isDark(theme) ? 'light' : 'dark' } })}>
-            {isDark(theme) ? <Sun /> : <Moon />}
-          </button>
-          <button type="button" className="ghost small" onClick={() => setSettingsOpen(true)}>Settings</button>
-        </div>
-      </header>
-
-      <nav className="mainnav" aria-label="Sections">
-        <div className="navtabs" role="tablist">
-          {VIEWS.map(([k, label]) => (
-            <button key={k} type="button" role="tab" className="vtab" aria-selected={view === k} onClick={() => setView(k)}>{label}</button>
-          ))}
-        </div>
-        <div className="seg" role="group" aria-label="Filter by exam">
-          {(['all', 'gate', 'rrb'] as const).map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'Both' : f === 'gate' ? 'GATE' : 'RRB'}
-            </button>
-          ))}
-        </div>
-      </nav>
-
-      {view === 'plan' && (
-        <ExamCards tasks={state.tasks} examDates={state.examDates} onExamDate={(exam, date) => dispatch({ type: 'examDate', exam, date })} />
-      )}
-
-      <div className={`layout${docked ? ' docked' : ''}`}>
-        <aside className={`panel${formOpen ? ' open' : ''}`}>
-          <h2 className="paneltitle">{draft.id ? 'Edit task' : 'Add a task'}</h2>
-          <TaskForm key={formKey} initial={draft} editing={!!draft.id} resources={state.resources} onSubmit={save} onCancel={closeForm} />
+    <Ctx.Provider value={ctx}>
+      <div className="shell">
+        <aside className="side" aria-label="Main">
+          <div className="brand">
+            <span className="logo"><Icon n="target" size={20} /></span>
+            <div><b>Study Planner</b><span>GATE 2027 · RRB SM</span></div>
+          </div>
+          <nav>
+            {GROUPS.map((g) => (
+              <div key={g.label} className="navgroup">
+                <p>{g.label}</p>
+                {g.items.map(navBtn)}
+              </div>
+            ))}
+          </nav>
+          <div className="sidefoot">
+            <span className="streakchip" title="Consecutive days with at least one finished task"><Icon n="flame" size={16} /> <b>{streak}</b> day streak</span>
+            <button type="button" className="navitem" onClick={() => setSettingsOpen(true)}><Icon n="settings" size={20} /><span>Settings</span></button>
+          </div>
         </aside>
 
-        <main>
-          {view === 'plan' && (
-            <>
-              <div className="toolbar">
-                <div className="tabs" role="tablist">
-                  {TABS.map(([k, label]) => (
-                    <button key={k} type="button" role="tab" className="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-                      {label}
-                      {counts[k] > 0 && <span className={`badge${k === 'overdue' ? ' bad' : ''}`}>{counts[k]}</span>}
-                    </button>
-                  ))}
-                </div>
+        <div className="main">
+          <header className="topbar">
+            <h1>{META[route].label}</h1>
+            <div className="topacts">
+              <button type="button" className="ghost icon searchbtn" aria-label="Search" onClick={() => setPaletteOpen(true)}>
+                <Icon n="search" size={18} /><span className="hide-s">Search</span><kbd className="hide-s">Ctrl K</kbd>
+              </button>
+              <div className="seg" role="group" aria-label="Filter by exam">
+                {(['all', 'gate', 'rrb'] as const).map((f) => (
+                  <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === 'all' ? 'Both' : f === 'gate' ? 'GATE' : 'RRB'}</button>
+                ))}
               </div>
-              {renderPlan()}
-            </>
-          )}
-          {view === 'insights' && <Insights tasks={state.tasks} filter={filter} goalMin={state.settings.goalMin} />}
-          {view === 'syllabus' && <SyllabusView tasks={state.tasks} filter={filter} onPick={pick} />}
-          {view === 'resources' && (
-            <Resources
-              resources={state.resources} filter={filter}
-              onStatus={(id: string, status: ResStatus) => dispatch({ type: 'resStatus', id, status })}
-              onPlan={planResource} onSave={saveResource} onRemove={removeResource}
-            />
-          )}
-        </main>
+              <button type="button" className="ghost icon hide-s" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => dispatch({ type: 'settings', patch: { theme: dark ? 'light' : 'dark' } })}>
+                <Icon n={dark ? 'sun' : 'moon'} size={18} />
+              </button>
+              <button type="button" className="primary fit newbtn" onClick={() => openForm()} aria-label="New task"><Icon n="plus" size={18} /><span className="hide-s">New task</span></button>
+            </div>
+          </header>
+          <main id="page" className="page">{page()}</main>
+        </div>
+
+        <nav className="tabbar" aria-label="Main">
+          {(['home', 'plan', 'cards', 'insights'] as Route[]).map(tabBtn)}
+          <button type="button" className="tabitem" aria-current={moreActive ? 'page' : undefined} onClick={() => setMoreOpen(true)}>
+            <span className="ti"><Icon n="more" size={22} /></span><span>More</span>
+          </button>
+        </nav>
       </div>
 
-      <button type="button" className="fab" onClick={() => openForm()} aria-label="Add a task">+</button>
-      {formOpen && <div className="scrim" onClick={closeForm} />}
+      {form && (
+        <Sheet title={form.draft.id ? 'Edit task' : 'Add a task'} onClose={closeForm}>
+          <TaskForm key={form.key} initial={form.draft} editing={!!form.draft.id} resources={state.resources} onSubmit={save} onCancel={closeForm} />
+        </Sheet>
+      )}
+
+      {moreOpen && (
+        <Sheet title="All modules" onClose={() => setMoreOpen(false)}>
+          <div className="moregrid">
+            {ROUTES.map((r) => (
+              <button key={r.r} type="button" className="morecell" aria-current={route === r.r ? 'page' : undefined} onClick={() => go(r.r)}>
+                <Icon n={r.icon} size={22} /><span>{r.label}</span>
+                {!!badge[r.r] && <em>{badge[r.r]}</em>}
+              </button>
+            ))}
+            <button type="button" className="morecell" onClick={() => dispatch({ type: 'settings', patch: { theme: dark ? 'light' : 'dark' } })}>
+              <Icon n={dark ? 'sun' : 'moon'} size={22} /><span>{dark ? 'Light theme' : 'Dark theme'}</span>
+            </button>
+            <button type="button" className="morecell" onClick={() => { setMoreOpen(false); setSettingsOpen(true); }}>
+              <Icon n="settings" size={22} /><span>Settings</span>
+            </button>
+          </div>
+        </Sheet>
+      )}
+
+      {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} />}
 
       {settingsOpen && (
         <Settings
@@ -394,7 +427,7 @@ export default function App() {
           onSettings={(patch) => dispatch({ type: 'settings', patch })}
           onRestore={(s) => dispatch({ type: 'replace', state: s })}
           onClose={() => setSettingsOpen(false)}
-          toast={showToast}
+          toast={toastFn}
         />
       )}
 
@@ -415,7 +448,7 @@ export default function App() {
           onSave={(questions, accuracy) => {
             dispatch({ type: 'log', id: logTask.id, questions, accuracy });
             setLogFor(null);
-            showToast('Result saved.');
+            toastFn('Result saved.');
           }}
           onSkip={() => setLogFor(null)}
         />
@@ -424,9 +457,9 @@ export default function App() {
       {toast && (
         <div className="toast" role="status" aria-live="polite">
           <span>{toast.msg}</span>
-          {toast.undo && <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button>}
+          {toast.action && <button type="button" onClick={() => { toast.action?.run(); setToastState(null); }}>{toast.action.label}</button>}
         </div>
       )}
-    </div>
+    </Ctx.Provider>
   );
 }

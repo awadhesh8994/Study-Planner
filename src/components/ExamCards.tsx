@@ -1,5 +1,6 @@
 import { EXAMS, EXAM_KEYS } from '../data/syllabus';
 import { parse, today } from '../lib/dates';
+import { pace } from '../lib/stats';
 import { topicTotals } from '../lib/store';
 import type { ExamKey, Task } from '../lib/types';
 
@@ -23,6 +24,7 @@ export function ExamCards({ tasks, examDates, onExamDate }: Props) {
         const td = tasks.filter((t) => t.exam === k && t.date === t0);
         const dn = td.filter((t) => t.done).length;
         const cd = examDates[k];
+        const pc = pace(tasks, k, cd, tt);
         const days = cd ? Math.round((parse(cd).getTime() - parse(t0).getTime()) / 86400000) : null;
         return (
           <article key={k} className="examcard" data-exam={k}>
@@ -49,6 +51,11 @@ export function ExamCards({ tasks, examDates, onExamDate }: Props) {
               <span>Exam date</span>
               <input type="date" value={cd} onChange={(e) => onExamDate(k, e.target.value)} aria-label={`${ex.name} exam date`} />
             </label>
+            {pc.perWeekNeeded !== null && (
+              <p className={`pacebar ${pc.perWeekNow >= pc.perWeekNeeded ? 'ok' : 'warn'}`}>
+                Need <b>{pc.perWeekNeeded}</b> new topics a week · you are at <b>{pc.perWeekNow}</b>
+              </p>
+            )}
             <div className="stats">
               <span><b>{tt.done} / {tt.total}</b> topics studied</span>
               <span>Today <b>{dn} of {td.length}</b> done</span>
